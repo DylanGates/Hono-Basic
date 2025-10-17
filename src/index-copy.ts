@@ -53,7 +53,7 @@ app.post("/register", async (c) => {
 
         const existingUser = await User.findOne({ email }).select("+password");
 
-        if (existingUser && (await bcrypt.compare(password, existingUser.password))) {
+        if (existingUser) {
             return c.text("User already exists", 409);
         }
 
@@ -67,6 +67,7 @@ app.post("/register", async (c) => {
         });
 
         await user.save();
+        return c.text("User registered successfully", 201);
 
     } catch (error) {
         console.error("Registration error:", error);
@@ -156,21 +157,60 @@ app.put("/change-password", async (c) => {
 });
 
 app.delete("/user/:id", async (c) => {
-   const id = c.req.param('id');
+   const authHeader = c.req.header("Authorization");
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+      return c.json({ message: "Authorization header missing or malformed" }, 401);
+    }
 
-   if (!id) {
-       return c.json({ message: "User ID is required" }, 400);
-   }
+    const token = authHeader.split(" ")[1];
 
-   try {
-       const deletedUser = await User.findByIdAndDelete(id);
-       if (!deletedUser) {
-           return c.json({ message: "User not found" }, 404);
-       }
-       return c.json({ message: "User deleted successfully" });
-   } catch (err) {
-       console.error(err);
-       const errorMessage = err instanceof Error ? err.message : "An unknown error occurred";
-       return c.json({ message: "Something went wrong", error: errorMessage }, 500);
-   }
+    let payload: any;
+    try {
+        payload = await verify(token, JWT_SECRET);
+    } catch (error) {
+        return c.json({ message: "Invalid or expired token" }, 401);
+    }
+
+    // const id = c.req.param('id');
+    
+    const existingUser = await User.findById(payload.id).select("+password");
+
+    if (!existingUser) {
+        return c.json({ message: "User not found" }, 404);
+    }
+
+    if (!payload.id || (existingUser._id as mongoose.Types.ObjectId).toString() !== id) {
+        return c.json({ message: "User ID is required" }, 400);
+    }
+
+    try {
+        const deletedUser = await User.findByIdAndDelete(payload.id);
+        if (!deletedUser) {
+            return c.json({ message: "User not found" }, 404);
+        }
+        return c.json({ message: "User deleted successfully" });
+    } catch (err) {
+        console.error(err);
+        const errorMessage = err instanceof Error ? err.message : "An unknown error occurred";
+        return c.json({ message: "Something went wrong", error: errorMessage }, 500);
+    }
+});
+
+const startServer = async () => {
+    await connectDB();
+    serve({
+        fetch: app.fetch,
+        port: Number(PORT),
+        error: (err) => {
+            console.error("Server error:", err);
+            return new Response("Internal Server Error", { status: 500 });
+        }
+    });
+
+    console.log(`Server is running on http://localhost:${PORT}`);
+};
+
+startServer().catch((err) => {
+    console.error("Failed to start server:", err);
+    process.exit(1);
 });
