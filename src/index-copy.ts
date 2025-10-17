@@ -51,7 +51,7 @@ app.post("/register", async (c) => {
             return c.text("All fields are required", 400);
         }
 
-        const existingUser = await User.findOne({ email });
+        const existingUser = await User.findOne({ email }).select("+password");
 
         if (existingUser && (await bcrypt.compare(password, existingUser.password))) {
             return c.text("User already exists", 409);
