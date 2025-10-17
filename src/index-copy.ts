@@ -68,10 +68,9 @@ app.post("/register", async (c) => {
 
         await user.save();
 
-
-
-    } catch (error) {   
-
+    } catch (error) {
+        console.error("Registration error:", error);
+        return c.text("Something went wrong", 500);
     }
 })
 
